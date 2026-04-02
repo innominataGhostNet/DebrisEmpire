@@ -1,0 +1,269 @@
+<!doctype html>
+<!--
+  Hex overlay UV reference for Photoshop — matches HexMapCanvas fragment shader:
+    luv = v_localHex * 0.5 + vec2(0.5);
+  and createUnitHexMesh() flat-top hex, circumradius = 1 (center → vertex).
+
+  Open this file in a browser (file:// or via `npm run dev` at /hex-overlay-template.html).
+-->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Hex overlay PNG template</title>
+		<style>
+			:root {
+				font-family: system-ui, sans-serif;
+				color: #e8e8ec;
+				background: #121214;
+			}
+			body {
+				max-width: 56rem;
+				margin: 0 auto;
+				padding: 1.25rem 1rem 3rem;
+			}
+			h1 {
+				font-size: 1.15rem;
+				font-weight: 600;
+			}
+			p,
+			li {
+				font-size: 0.9rem;
+				line-height: 1.45;
+				color: #b4b4be;
+			}
+			label {
+				display: inline-block;
+				margin-right: 0.75rem;
+				font-size: 0.85rem;
+			}
+			input[type='number'] {
+				width: 5rem;
+				padding: 0.35rem 0.5rem;
+				border-radius: 6px;
+				border: 1px solid #3a3a44;
+				background: #1c1c22;
+				color: #eee;
+			}
+			button {
+				margin: 0.5rem 0.75rem 0 0;
+				padding: 0.45rem 0.9rem;
+				border-radius: 8px;
+				border: 1px solid #5a7ab8;
+				background: #2a3f6e;
+				color: #fff;
+				font-size: 0.875rem;
+				cursor: pointer;
+			}
+			button:hover {
+				background: #355a9a;
+			}
+			.canvas-wrap {
+				margin-top: 1rem;
+				background: #0a0a0c;
+				border-radius: 10px;
+				padding: 12px;
+				display: inline-block;
+			}
+			canvas.preview {
+				display: block;
+				max-width: min(512px, 100%);
+				height: auto;
+				image-rendering: pixelated;
+				border: 1px solid #333;
+				border-radius: 6px;
+			}
+			code {
+				font-size: 0.82em;
+				background: #252530;
+				padding: 0.12em 0.35em;
+				border-radius: 4px;
+			}
+			ul {
+				padding-left: 1.2rem;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>Hex overlay UV template (exact game mapping)</h1>
+		<p>
+			Paint inside the <strong>magenta</strong> hex. Pixels in the gray side wedges are never sampled by the
+			map shader (but keep them transparent in PNG anyway). Export size is square — same convention as
+			<code>hillOverlay.png</code>, <code>lake-0.png</code>, river decals, etc.
+		</p>
+
+		<div>
+			<label>PNG size (px, square)<input id="size" type="number" min="64" max="8192" value="1024" /></label>
+			<button type="button" id="render">Update preview</button>
+			<button type="button" id="download-guide">Download guide PNG</button>
+			<button type="button" id="download-outline">Download outline only</button>
+		</div>
+
+		<p id="meta" style="font-size: 0.8rem; font-family: ui-monospace, monospace; margin-top: 0.75rem"></p>
+
+		<div class="canvas-wrap">
+			<canvas id="c" class="preview" width="1024" height="1024"></canvas>
+		</div>
+
+		<ul>
+			<li>UV: <code>u = localX/2 + 0.5</code>, <code>v = localY/2 + 0.5</code> (flat-top hex, R=1 to vertices).</li>
+			<li>
+				Horizontal span in UV ≈ <code>√3/2 ≈ 0.866</code>; vertical full <code>0…1</code> (hex touches top/bottom
+				of the texture).
+			</li>
+			<li>Use <strong>transparent</strong> outside your art; overlays use premultiplied-style alpha blending in-game.</li>
+		</ul>
+
+		<script>
+			function hexVerticesLocal() {
+				const pts = [];
+				for (let i = 0; i < 6; i++) {
+					const a = (Math.PI / 3) * i - Math.PI / 6;
+					pts.push({ x: Math.cos(a), y: Math.sin(a) });
+				}
+				return pts;
+			}
+
+			/** Same as shader: local hex coord → texture [0,1]² */
+			function localToUv(lx, ly) {
+				return { u: lx * 0.5 + 0.5, v: ly * 0.5 + 0.5 };
+			}
+
+			function drawTemplate(canvas) {
+				const n = Math.max(64, Math.min(8192, parseInt(document.getElementById('size').value, 10) || 1024));
+				canvas.width = n;
+				canvas.height = n;
+				const ctx = canvas.getContext('2d');
+				const W = n;
+				const H = n;
+
+				// Checker behind everything (helps see alpha in preview; export is flat)
+				const cs = Math.max(8, Math.floor(n / 64));
+				for (let y = 0; y < H; y += cs) {
+					for (let x = 0; x < W; x += cs) {
+						const odd = ((x / cs) ^ (y / cs)) & 1;
+						ctx.fillStyle = odd ? '#2a2a32' : '#1a1a20';
+						ctx.fillRect(x, y, cs, cs);
+					}
+				}
+
+				// "Unused" side regions (approximate shading)
+				const verts = hexVerticesLocal();
+				const uvs = verts.map((p) => localToUv(p.x, p.y));
+				ctx.fillStyle = 'rgba(40, 40, 48, 0.92)';
+				ctx.fillRect(0, 0, W, H);
+				ctx.fillStyle = 'rgba(28, 28, 34, 0.85)';
+				// Left / right strips outside hex in UV space
+				const uMin = Math.min(...uvs.map((p) => p.u));
+				const uMax = Math.max(...uvs.map((p) => p.u));
+				ctx.fillRect(0, 0, Math.floor(uMin * W), H);
+				ctx.fillRect(Math.ceil(uMax * W), 0, W, H);
+
+				// Inner "safe" painting area: soft tint inside hex
+				ctx.beginPath();
+				for (let i = 0; i < 6; i++) {
+					const p = uvs[i];
+					const x = p.u * W;
+					const y = (1 - p.v) * H;
+					if (i === 0) ctx.moveTo(x, y);
+					else ctx.lineTo(x, y);
+				}
+				ctx.closePath();
+				const g = ctx.createRadialGradient(W * 0.5, H * 0.5, 0, W * 0.5, H * 0.5, W * 0.55);
+				g.addColorStop(0, 'rgba(80, 200, 140, 0.15)');
+				g.addColorStop(1, 'rgba(80, 200, 140, 0.06)');
+				ctx.fillStyle = g;
+				ctx.fill();
+
+				// Hex outline (Photoshop snap target)
+				ctx.strokeStyle = 'rgba(255, 0, 220, 0.95)';
+				ctx.lineWidth = Math.max(2, n / 512);
+				ctx.beginPath();
+				for (let i = 0; i < 6; i++) {
+					const p = uvs[i];
+					const x = p.u * W;
+					const y = (1 - p.v) * H;
+					if (i === 0) ctx.moveTo(x, y);
+					else ctx.lineTo(x, y);
+				}
+				ctx.closePath();
+				ctx.stroke();
+
+				// Center + axes in UV
+				ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+				ctx.lineWidth = Math.max(1, n / 1024);
+				ctx.beginPath();
+				ctx.moveTo(0, (1 - 0.5) * H);
+				ctx.lineTo(W, (1 - 0.5) * H);
+				ctx.moveTo(0.5 * W, 0);
+				ctx.lineTo(0.5 * W, H);
+				ctx.stroke();
+
+				ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+				ctx.font = `${Math.max(11, Math.floor(n / 42))}px system-ui, sans-serif`;
+				ctx.fillText('UV 0,1 — top of texture = +localY (world up)', 8, 22);
+				ctx.fillText('Paint inside hex · sides rarely sampled', 8, H - 12);
+
+				document.getElementById('meta').textContent =
+					`export ${n}×${n} px · UV hex u∈[${uMin.toFixed(4)}, ${uMax.toFixed(4)}] v∈[0,1] · ` +
+					`R=1 flat-top (matches webglHex createUnitHexMesh)`;
+			}
+
+			function downloadBlob(blob, name) {
+				const a = document.createElement('a');
+				const url = URL.createObjectURL(blob);
+				a.href = url;
+				a.download = name;
+				a.click();
+				URL.revokeObjectURL(url);
+			}
+
+			/** Transparent PNG with magenta hex edge only (import as alignment layer). */
+			function drawExportOutline(canvas) {
+				const n = canvas.width;
+				const out = document.createElement('canvas');
+				out.width = n;
+				out.height = n;
+				const o = out.getContext('2d');
+
+				const verts = hexVerticesLocal();
+				const uvs = verts.map((p) => localToUv(p.x, p.y));
+
+				o.clearRect(0, 0, n, n);
+				// Subtle outline only so Photoshop alignment is visible; user deletes this layer
+				o.strokeStyle = 'rgba(255, 0, 220, 1)';
+				o.lineWidth = Math.max(1, n / 512);
+				o.beginPath();
+				for (let i = 0; i < 6; i++) {
+					const p = uvs[i];
+					const x = p.u * n;
+					const y = (1 - p.v) * n;
+					if (i === 0) o.moveTo(x, y);
+					else o.lineTo(x, y);
+				}
+				o.closePath();
+				o.stroke();
+
+				return out;
+			}
+
+			const canvas = document.getElementById('c');
+			document.getElementById('render').addEventListener('click', () => drawTemplate(canvas));
+			document.getElementById('download-guide').addEventListener('click', () => {
+				drawTemplate(canvas);
+				canvas.toBlob((blob) => {
+					if (blob) downloadBlob(blob, `hex-overlay-guide-${canvas.width}px.png`);
+				});
+			});
+			document.getElementById('download-outline').addEventListener('click', () => {
+				drawTemplate(canvas);
+				const clean = drawExportOutline(canvas);
+				clean.toBlob((blob) => {
+					if (blob) downloadBlob(blob, `hex-overlay-outline-only-${canvas.width}px.png`);
+				});
+			});
+
+			drawTemplate(canvas);
+		</script>
+	</body>
+</html>

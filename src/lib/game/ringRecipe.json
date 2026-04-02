@@ -1,0 +1,29 @@
+{
+	"version": 2,
+	"description": "Per-ring special resource budgets ONLY. Base terrain (MEADOW/ROCK/SEA/RIVER) is now fully noise-driven procgen for natural terrain.",
+	"fallback": {
+		"STORM": 6,
+		"COAL": 5,
+		"IRON_ORE": 6,
+		"COPPER_ORE": 5,
+		"GOLD_ORE": 3,
+		"ALUMINIUM_ORE": 2
+	},
+	"rings": [
+		{ "ring": 0, "weights": {} },
+		{ "ring": 1, "weights": { "COAL": 0 } },
+		{ "ring": 2, "weights": { "COAL": 1, "STORM": 1 } },
+		{ "ring": 3, "weights": { "IRON_ORE": 1, "COPPER_ORE": 1 } },
+		{ "ring": 4, "weights": { "COAL": 1, "STORM": 1 } },
+		{ "ring": 5, "weights": { "COAL": 2, "IRON_ORE": 2, "STORM": 2 } },
+		{ "ring": 6, "weights": { "COPPER_ORE": 2, "GOLD_ORE": 1 } },
+		{ "ring": 7, "weights": { "COAL": 2, "ALUMINIUM_ORE": 2, "STORM": 2 } },
+		{ "ring": 8, "weights": { "IRON_ORE": 3, "COPPER_ORE": 2 } },
+		{ "ring": 9, "weights": { "COAL": 2, "GOLD_ORE": 1, "STORM": 2 } },
+		{ "ring": 10, "weights": { "IRON_ORE": 2, "ALUMINIUM_ORE": 2, "COPPER_ORE": 2 } },
+		{ "ring": 11, "weights": { "COAL": 3, "STORM": 3 } },
+		{ "ring": 12, "weights": { "IRON_ORE": 2, "COPPER_ORE": 2, "GOLD_ORE": 1 } },
+		{ "ring": 13, "weights": { "COAL": 2, "ALUMINIUM_ORE": 2, "STORM": 3 } },
+		{ "ring": 14, "weights": { "IRON_ORE": 3, "COPPER_ORE": 2, "STORM": 3 } }
+	]
+}

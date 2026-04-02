@@ -1,0 +1,51 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// MVP: swap provider to postgresql + URL when you deploy.
+model Game {
+  id           String   @id @default(cuid())
+  seed         Int
+  credits      Int      @default(400)
+  stone        Int      @default(0)
+  coal         Int      @default(0)
+  ringCap      Int      @default(14)
+  creditsPerEp Int      @default(10)
+  /// Primary hab level (1 = base); affects tick income and upgrade cost.
+  cityLevel    Int      @default(1)
+  lastTickAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  /// Immutable base map: terrain + river per hex (written once at colony creation / migration).
+  mapBlob         Bytes?
+  /// JSON overlay: explored, EP, buildings + denormalized tick counts; flushed ~10s from RAM.
+  colonyStateJson String   @default("{}")
+  /// JSON array of map edits (terraforming); never mutates mapBlob.
+  mapPatchJson    String   @default("[]")
+
+  tiles Tile[]
+}
+
+model Tile {
+  id         String  @id @default(cuid())
+  gameId     String
+  q          Int
+  r          Int
+  explored   Boolean @default(false)
+  /// 0 meadow, 1 rock, 2 storm, 3 coal, 4 iron, 5 copper, 6 gold, 7 aluminium
+  terrain    Int
+  epProgress Float   @default(0)
+  epRequired Float
+  /// primary_hab | extractor | mining_drill | coal_powerplant | null
+  building   String?
+
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, q, r])
+  @@index([gameId])
+}
