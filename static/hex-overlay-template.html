@@ -94,6 +94,9 @@
 
 		<div>
 			<label>PNG size (px, square)<input id="size" type="number" min="64" max="8192" value="1024" /></label>
+			<label
+				>Grid divs / edge<input id="gridDiv" type="number" min="2" max="48" value="10" /></label
+			>
 			<button type="button" id="render">Update preview</button>
 			<button type="button" id="download-guide">Download guide PNG</button>
 			<button type="button" id="download-outline">Download outline only</button>
@@ -110,6 +113,10 @@
 			<li>
 				Horizontal span in UV ≈ <code>√3/2 ≈ 0.866</code>; vertical full <code>0…1</code> (hex touches top/bottom
 				of the texture).
+			</li>
+			<li>
+				<strong>Triangular grid:</strong> three families of lines connect matching points on opposite edges — same
+				geometry as subdividing each edge into <em>N</em> equal segments (default 10).
 			</li>
 			<li>Use <strong>transparent</strong> outside your art; overlays use premultiplied-style alpha blending in-game.</li>
 		</ul>
@@ -129,8 +136,56 @@
 				return { u: lx * 0.5 + 0.5, v: ly * 0.5 + 0.5 };
 			}
 
+			function lerp2(ax, ay, bx, by, t) {
+				return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t };
+			}
+
+			/** Canvas pixel for local hex point (PNG top = +localY). */
+			function localToCanvas(lx, ly, W, H) {
+				const uv = localToUv(lx, ly);
+				return { x: uv.u * W, y: (1 - uv.v) * H };
+			}
+
+			function edgePoint(verts, edgeIdx, t) {
+				const a = verts[edgeIdx];
+				const b = verts[(edgeIdx + 1) % 6];
+				return lerp2(a.x, a.y, b.x, b.y, t);
+			}
+
+			/** Three-way grid: lines join edgePoint(i,t) ↔ edgePoint(i+3, 1−t) for i=0,1,2. */
+			function drawTriangularGrid(ctx, verts, W, H, pxSize, divisions) {
+				const divs = Math.max(2, Math.min(48, divisions));
+				const pairs = [
+					[0, 3],
+					[1, 4],
+					[2, 5]
+				];
+				for (const [ei, ej] of pairs) {
+					for (let k = 0; k <= divs; k++) {
+						const t = k / divs;
+						const p = edgePoint(verts, ei, t);
+						const q = edgePoint(verts, ej, 1 - t);
+						const P = localToCanvas(p.x, p.y, W, H);
+						const Q = localToCanvas(q.x, q.y, W, H);
+						const atCorner = k === 0 || k === divs;
+						const atCenter = divs % 2 === 0 && k === divs / 2;
+						const onFifth = divs >= 5 && k % 5 === 0;
+						const isBold = atCorner || atCenter || onFifth;
+						ctx.strokeStyle = isBold
+							? 'rgba(140, 235, 175, 0.72)'
+							: 'rgba(95, 210, 145, 0.38)';
+						ctx.lineWidth = isBold ? Math.max(1.15, pxSize / 900) : Math.max(0.55, pxSize / 1700);
+						ctx.beginPath();
+						ctx.moveTo(P.x, P.y);
+						ctx.lineTo(Q.x, Q.y);
+						ctx.stroke();
+					}
+				}
+			}
+
 			function drawTemplate(canvas) {
 				const n = Math.max(64, Math.min(8192, parseInt(document.getElementById('size').value, 10) || 1024));
+				const gridN = Math.max(2, Math.min(48, parseInt(document.getElementById('gridDiv').value, 10) || 10));
 				canvas.width = n;
 				canvas.height = n;
 				const ctx = canvas.getContext('2d');
@@ -175,7 +230,10 @@
 				ctx.fillStyle = g;
 				ctx.fill();
 
-				// Hex outline (Photoshop snap target)
+				// 3-way triangular grid (opposite-edge subdivision, matches classic hex lattice)
+				drawTriangularGrid(ctx, verts, W, H, n, gridN);
+
+				// Hex outline (Photoshop snap target) — on top of grid
 				ctx.strokeStyle = 'rgba(255, 0, 220, 0.95)';
 				ctx.lineWidth = Math.max(2, n / 512);
 				ctx.beginPath();
@@ -205,8 +263,8 @@
 				ctx.fillText('Paint inside hex · sides rarely sampled', 8, H - 12);
 
 				document.getElementById('meta').textContent =
-					`export ${n}×${n} px · UV hex u∈[${uMin.toFixed(4)}, ${uMax.toFixed(4)}] v∈[0,1] · ` +
-					`R=1 flat-top (matches webglHex createUnitHexMesh)`;
+					`export ${n}×${n} px · grid ${gridN} div/edge · UV hex u∈[${uMin.toFixed(4)}, ${uMax.toFixed(4)}] v∈[0,1] · ` +
+					`R=1 (matches webglHex createUnitHexMesh)`;
 			}
 
 			function downloadBlob(blob, name) {
